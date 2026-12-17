@@ -1,4 +1,5 @@
-import { useState, useRef, useCallback, useMemo } from 'react';
+import { useState, useRef, useCallback, useEffect } from 'react';
+import { isAxiosError } from 'axios';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
@@ -15,7 +16,8 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useInterview } from '../context/InterviewContext';
 import {
-  getLiveKitToken,
+  startInterviewSession,
+  type InterviewChatResponse,
   evaluateSession,
   createBlueprint,
   type PersonaProfile,
@@ -55,8 +57,9 @@ export default function Interview() {
 
   const navigate = useNavigate();
 
-  const [liveKitToken, setLiveKitToken] = useState<string | null>(null);
-  const [serverUrl, setServerUrl] = useState<string>('');
+  const [opening, setOpening] = useState<InterviewChatResponse | null>(null);
+  const [audio, setAudio] = useState<AudioContext | null>(null);
+  useEffect(() => () => { void audio?.close(); }, [audio]);
   const [isConnecting, setIsConnecting] = useState<boolean>(false);
   const [isEvaluating, setIsEvaluating] = useState<boolean>(false);
   const [connectionError, setConnectionError] = useState<string | null>(null);
@@ -68,24 +71,21 @@ export default function Interview() {
     id: selectedPersonaId || 'alex',
   };
 
-  const wrapperPersona = useMemo(() => ({
-    ...persona,
-    archetype: persona.difficulty,
-    badge_label: persona.title,
-    tagline: persona.signature_phrase,
-    pause_tolerance_seconds: persona.pause_tolerance,
-    thinking_pause_seconds: persona.thinking_delay,
-    probe_style: 'Calibrated Socratic Assessment',
-    traits: [persona.signature_phrase],
-  }), [persona]);
-
   const handleStartVoiceSession = async () => {
     setIsConnecting(true);
     setConnectionError(null);
 
-    // ALWAYS generate a fresh session ID for each interview attempt so old turns and marks never leak
-    const activeSessionId = startFreshSession();
-    activeSessionIdRef.current = activeSessionId;
+    // Unlock sound while the launch click still counts as a browser user gesture.
+    if (window.AudioContext && !audio) {
+      try {
+        const context = new AudioContext();
+        setAudio(context);
+        void context.resume().catch(() => {});
+      } catch {
+        // Browser speech synthesis can still read the questions.
+      }
+    }
+    const activeSessionId = `sess_${crypto.randomUUID()}`;
 
     try {
       // 1. Ensure blueprint exists and matches chosen target parameters
@@ -103,32 +103,26 @@ export default function Interview() {
           session_id: activeSessionId,
           persona_id: persona.id,
         });
-        setBlueprint(currentBp);
       }
 
-      // 2. Obtain WebRTC Access Token for activeSessionId
-      const participantName = user?.displayName || 'Staff Candidate';
-      const resolvedCompany = targetCompany || (currentBp?.company ?? 'Google');
-      const resolvedRole = targetRole || (currentBp?.role ?? 'Staff Distributed Systems Engineer');
-      const resolvedSeniority = seniority || (currentBp?.seniority ?? 'Staff');
-
-      const tokenRes = await getLiveKitToken({
-        room_name: activeSessionId,
-        participant_name: participantName,
-        identity: `cand_${activeSessionId.slice(-6)}`,
+      const response = await startInterviewSession({
+        session_id: activeSessionId,
+        blueprint_session_id: currentBp === blueprint ? sessionId : undefined,
+        participant_name: user?.displayName || undefined,
         persona_id: persona.id,
-        company: resolvedCompany,
-        role: resolvedRole,
-        seniority: resolvedSeniority,
+        company: targetCompany || currentBp.company,
+        role: targetRole || currentBp.role,
+        seniority: seniority || currentBp.seniority,
       });
-
-      setLiveKitToken(tokenRes.token);
-      setServerUrl(tokenRes.server_url || 'wss://ai-mock-interviewer-srea4si2.livekit.cloud');
-    } catch (err: any) {
+      if (currentBp !== blueprint) setBlueprint(currentBp);
+      startFreshSession(activeSessionId);
+      activeSessionIdRef.current = activeSessionId;
+      setOpening(response);
+    } catch (err) {
       console.error('[interview] Failed to connect to voice chamber:', err);
       setConnectionError(
-        err.response?.data?.detail ||
-          'Failed to initialize LiveKit WebRTC session. Please check backend status and credentials.'
+        (isAxiosError(err) && err.response?.data?.detail) ||
+          'Could not start the interview. Check the backend connection and try again.'
       );
     } finally {
       setIsConnecting(false);
@@ -136,7 +130,7 @@ export default function Interview() {
   };
 
   const handleEndInterview = useCallback(async () => {
-    setLiveKitToken(null);
+    setOpening(null);
     setIsEvaluating(true);
     const targetSessionId = activeSessionIdRef.current || sessionId;
 
@@ -144,7 +138,7 @@ export default function Interview() {
       const report = await evaluateSession(targetSessionId);
       setLatestReport(report);
       navigate(`/evaluation/${targetSessionId}`);
-    } catch (err: any) {
+    } catch (err) {
       console.error('[interview] Evaluation generation failed:', err);
       navigate(`/evaluation/${targetSessionId}`);
     } finally {
@@ -208,7 +202,7 @@ export default function Interview() {
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            {liveKitToken && (
+            {opening && (
               <button
                 type="button"
                 onClick={handleEndInterview}
@@ -235,19 +229,14 @@ export default function Interview() {
       </motion.div>
 
       {/* Main Sound Stage */}
-      {liveKitToken ? (
+      {opening ? (
         <div style={{ width: '100%' }}>
           <LiveKitRoomWrapper
-            token={liveKitToken}
-            serverUrl={serverUrl}
+            opening={opening}
+            audioContext={audio}
             sessionTitle={`${targetCompany} ${seniority} Voice Interview`}
             onLeave={handleEndInterview}
-            persona={wrapperPersona}
-            sessionId={activeSessionIdRef.current || sessionId}
-            targetCompany={targetCompany}
-            targetRole={targetRole}
-            seniority={seniority}
-            participantName={user?.displayName || 'Staff Candidate'}
+            persona={opening.persona || persona}
           />
         </div>
       ) : (
@@ -429,7 +418,7 @@ export default function Interview() {
               {isConnecting ? (
                 <>
                   <Loader2 size={16} className="animate-spin" />
-                  <span>Connecting to LiveKit Cloud...</span>
+                  <span>Preparing your interview...</span>
                 </>
               ) : (
                 <>
@@ -454,9 +443,9 @@ export default function Interview() {
               fontFamily: "'JetBrains Mono', monospace",
             }}
           >
-            <span>LIVEKIT WEBRTC FULL-DUPLEX</span>
+            <span>HANDS-FREE ANSWERS</span>
             <span>•</span>
-            <span>PAUSE CADENCE: {persona.pause_tolerance}s</span>
+            <span>SPACE TO INTERRUPT</span>
             <span>•</span>
             <span>AUTONOMOUS GREETING</span>
           </div>

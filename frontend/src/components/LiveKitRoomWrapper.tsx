@@ -20,23 +20,21 @@ import { motion, AnimatePresence } from 'framer-motion';
 import LatencyTelemetry from './LatencyTelemetry';
 
 import {
-  startInterviewSession,
+  type InterviewChatResponse,
   sendInterviewTurn,
   getTtsAudioUrl,
   type Persona,
 } from '../lib/api';
 
+import { browserRecognition, createVoiceInput } from '../lib/voiceInput';
+import { playVoice } from '../lib/voicePlayback';
+
 interface LiveKitRoomWrapperProps {
-  token?: string;
-  serverUrl?: string;
+  audioContext: AudioContext | null;
+  opening: InterviewChatResponse;
   onLeave: () => void;
   sessionTitle: string;
-  persona?: Persona | null;
-  sessionId?: string;
-  targetCompany?: string;
-  targetRole?: string;
-  seniority?: string;
-  participantName?: string;
+  persona: Persona;
 }
 
 interface TurnRecord {
@@ -53,635 +51,173 @@ interface TurnRecord {
 
 const VERBAL_FILLER_REGEX = /\b(um|uh|like|basically|literally|you know|sort of|kind of|actually)\b/gi;
 
-// Voice matching fallback for browser SpeechSynthesis
-function selectPersonaVoice(voices: SpeechSynthesisVoice[], personaId?: string): SpeechSynthesisVoice | null {
-  const englishVoices = voices.filter(v => v.lang.startsWith('en'));
-  if (englishVoices.length === 0) return voices[0] || null;
-
-  if (personaId === 'marcus') {
-    return (
-      englishVoices.find(v => /david|mark|male|guy|daniel/i.test(v.name)) ||
-      englishVoices.find(v => !/female|zira|samantha/i.test(v.name)) ||
-      englishVoices[0]
-    );
-  }
-  if (personaId === 'priya') {
-    return (
-      englishVoices.find(v => /zira|samantha|female|karen|victoria|sonia/i.test(v.name)) ||
-      englishVoices.find(v => /female/i.test(v.name)) ||
-      englishVoices[0]
-    );
-  }
-  return (
-    englishVoices.find(v => /natural|google|online|david|daniel/i.test(v.name)) ||
-    englishVoices[0]
-  );
+function turnRecord(speaker: TurnRecord['speaker'], text: string, questionIndex: number, turnType: string): TurnRecord {
+  return {
+    id: crypto.randomUUID(), speaker, text, turnType, questionIndex,
+    timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+  };
 }
 
 function LiveKitRoomWrapper({
-  onLeave,
-  sessionTitle,
-  persona,
-  sessionId,
-  targetCompany,
-  targetRole,
-  seniority,
-  participantName,
+  onLeave, sessionTitle, persona, opening, audioContext,
 }: LiveKitRoomWrapperProps) {
-  // Conversational state
-  const [turns, setTurns] = useState<TurnRecord[]>([]);
-  const [currentQuestionIndex, setCurrentQuestionIndex] = useState<number>(0);
-  const [totalQuestions, setTotalQuestions] = useState<number>(6);
-  const [currentQuestionText, setCurrentQuestionText] = useState<string>('Candidate Introduction');
-  const [isConcluded, setIsConcluded] = useState<boolean>(false);
-  const [isAgentSpeaking, setIsAgentSpeaking] = useState<boolean>(false);
-  const [isCandidateSpeaking, setIsCandidateSpeaking] = useState<boolean>(false);
-  const [isThinking, setIsThinking] = useState<boolean>(false);
-  const [statusMessage, setStatusMessage] = useState<string>('');
-  const [interimTranscript, setInterimTranscript] = useState<string>('');
-  const [spokenAnswer, setSpokenAnswer] = useState<string>('');
-  const [manualText, setManualText] = useState<string>('');
-  const [showManualInput, setShowManualInput] = useState<boolean>(false);
-  const [showTranscript, setShowTranscript] = useState<boolean>(false);
-  const [micMuted, setMicMuted] = useState<boolean>(false);
-  const [hasStarted, setHasStarted] = useState<boolean>(false);
-
-  // Advanced Feature 1 & 5 State: Telemetry and Code Scratchpad
-  const [rollingWpm, setRollingWpm] = useState<number>(0);
-  const [verbalFillerCount, setVerbalFillerCount] = useState<number>(0);
-  const [showScratchpad, setShowScratchpad] = useState<boolean>(false);
-  const [codeSnippet, setCodeSnippet] = useState<string>('');
-  const [scratchpadLang, setScratchpadLang] = useState<string>('Python');
-  const [playingTurnId, setPlayingTurnId] = useState<string | null>(null);
-
-  // References
-  const recognitionRef = useRef<any>(null);
-  const shouldBeListeningRef = useRef<boolean>(false);
-  const accumulatedFinalTextRef = useRef<string>('');
-  const speechStartTimeRef = useRef<number | null>(null);
-
-  // Web Audio API References for Neural TTS
-  const audioContextRef = useRef<AudioContext | null>(null);
-  const currentSourceNodeRef = useRef<AudioBufferSourceNode | null>(null);
-  const audioCacheRef = useRef<Map<string, AudioBuffer>>(new Map());
-  const activeUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
-  const speechSafetyTimerRef = useRef<any>(null);
-  const keepAliveTimerRef = useRef<any>(null);
-
-  const isAgentSpeakingRef = useRef<boolean>(false);
-  const isConcludedRef = useRef<boolean>(false);
-  const micMutedRef = useRef<boolean>(false);
-  const isSubmittingRef = useRef<boolean>(false);
+  const [turns, setTurns] = useState<TurnRecord[]>(() => [
+    turnRecord('interviewer', opening.interviewer_text, opening.question_index, 'greeting'),
+  ]);
+  const [session, setSession] = useState(opening);
+  const { question_index: currentQuestionIndex, total_questions: totalQuestions = 6,
+    current_question_text: currentQuestionText, is_finished: isConcluded } = session;
+  const [playing, setPlaying] = useState<TurnRecord | null>(turns[0]);
+  const isAgentSpeaking = Boolean(playing);
+  const playingTurnId = playing?.id;
+  const [isThinking, setIsThinking] = useState(false);
+  const [statusMessage, setStatusMessage] = useState('');
+  const [livePreviewText, setLivePreviewText] = useState('');
+  const [manualText, setManualText] = useState('');
+  const [showManualInput, setShowManualInput] = useState(false);
+  const [showTranscript, setShowTranscript] = useState(false);
+  const [micMuted, setMicMuted] = useState(false);
+  const [rollingWpm, setRollingWpm] = useState(0);
+  const [verbalFillerCount, setVerbalFillerCount] = useState(0);
+  const [showScratchpad, setShowScratchpad] = useState(false);
+  const [editingCode, setEditingCode] = useState(false);
+  const [codeSnippet, setCodeSnippet] = useState('');
+  const [scratchpadLang, setScratchpadLang] = useState('Python');
   const transcriptBottomRef = useRef<HTMLDivElement>(null);
+  const speechStartTimeRef = useRef<number | null>(null);
+  const submitting = useRef(false);
+  const submitAnswer = useRef<(text: string) => void>(() => {});
+  const input = useRef<ReturnType<typeof createVoiceInput> | null>(null);
+  const canAnswer = !isThinking && !isAgentSpeaking && !isConcluded;
+  const listening = canAnswer && !micMuted && !showManualInput && !editingCode;
+  const isCandidateSpeaking = listening && Boolean(livePreviewText);
 
-  isAgentSpeakingRef.current = isAgentSpeaking;
-  isConcludedRef.current = isConcluded;
-  micMutedRef.current = micMuted;
-
-  // Initialize Web Audio Context
   useEffect(() => {
-    const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
-    if (AudioContextClass) {
-      audioContextRef.current = new AudioContextClass();
-    }
+    const mic = createVoiceInput(browserRecognition(), {
+      pauseSeconds: persona.pause_tolerance ?? 4,
+      onTranscript(text) {
+        setLivePreviewText(text);
+        if (!text) {
+          speechStartTimeRef.current = null;
+          setRollingWpm(0);
+          setVerbalFillerCount(0);
+          return;
+        }
+        speechStartTimeRef.current ??= Date.now();
+        const elapsed = (Date.now() - speechStartTimeRef.current) / 60000;
+        if (elapsed > 0.03) {
+          setRollingWpm(Math.min(240, Math.round(text.split(/\s+/).length / elapsed)));
+        }
+        setVerbalFillerCount(text.match(VERBAL_FILLER_REGEX)?.length ?? 0);
+      },
+      onAnswer: text => submitAnswer.current(text),
+      onUnavailable(message) {
+        setMicMuted(true);
+        setManualText(draft => draft || mic.getText());
+        setStatusMessage(message);
+        setShowManualInput(true);
+      },
+    });
+    input.current = mic;
     return () => {
-      if (audioContextRef.current && audioContextRef.current.state !== 'closed') {
-        try {
-          audioContextRef.current.close();
-        } catch (_) {}
-      }
+      mic.stop();
+      input.current = null;
     };
-  }, []);
+  }, [persona.pause_tolerance]);
 
-  // Auto-scroll turn ledger drawer
   useEffect(() => {
-    if (showTranscript) {
-      transcriptBottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }
+    if (!listening) return;
+    const mic = input.current;
+    mic?.listen();
+    return () => mic?.stop();
+  }, [listening, persona.pause_tolerance]);
+
+  useEffect(() => {
+    if (!playing) return;
+    const url = getTtsAudioUrl(playing.text, persona.id);
+    return playVoice(audioContext, url, playing.text, persona.id, played => {
+      if (!played) setStatusMessage('Audio unavailable. Replay from Turns or read the question below.');
+      setPlaying(null);
+    });
+  }, [playing, audioContext, persona.id]);
+
+  useEffect(() => {
+    if (showTranscript) transcriptBottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [turns, showTranscript]);
 
-  // Forward declarations for mutual referencing
-  const startListeningRef = useRef<() => void>(() => {});
-  const stopListeningRef = useRef<() => void>(() => {});
-  const submitTurnRef = useRef<(forcedText?: string, turnType?: 'answer' | 'clarification') => Promise<void>>(async () => {});
-  const handleBargeInRef = useRef<() => void>(() => {});
-
-  // Instant Barge-In / Interrupt Handler
-  const handleBargeIn = useCallback(() => {
-    if (!isAgentSpeakingRef.current) return;
-    console.log('[barge-in] User interrupted interviewer speech.');
-
-    // 1. Immediately kill Web Audio playback
-    if (currentSourceNodeRef.current) {
-      try {
-        currentSourceNodeRef.current.stop();
-      } catch (_) {}
-      currentSourceNodeRef.current = null;
-    }
-
-    // 2. Kill SpeechSynthesis fallback if running
-    if (typeof window !== 'undefined' && window.speechSynthesis) {
-      window.speechSynthesis.cancel();
-    }
-
-    if (speechSafetyTimerRef.current) {
-      clearTimeout(speechSafetyTimerRef.current);
-      speechSafetyTimerRef.current = null;
-    }
-
-    setIsAgentSpeaking(false);
-    isAgentSpeakingRef.current = false;
-    setPlayingTurnId(null);
-    setStatusMessage('Interrupted. Mic is open — continue speaking.');
-
-    // 3. Immediately re-arm microphone
-    if (!micMutedRef.current && !isConcludedRef.current) {
-      startListeningRef.current();
-    }
-  }, []);
-
-  handleBargeInRef.current = handleBargeIn;
-
-  // Global Spacebar Shortcut:
-  // - If interviewer is speaking: instant barge-in!
-  // - If candidate is ready: submit turn!
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      const activeTag = (e.target as HTMLElement)?.tagName;
-      if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
-
-      if (e.code === 'Space') {
-        e.preventDefault();
-        if (isAgentSpeakingRef.current) {
-          handleBargeInRef.current();
-        } else if (!isSubmittingRef.current && !isConcludedRef.current) {
-          submitTurnRef.current();
-        }
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
-
-  // Initialize Chrome/Edge Web Speech API Recognition
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-
-    const SpeechRecognitionClass = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SpeechRecognitionClass) {
-      console.warn('[STT] Web Speech API (webkitSpeechRecognition) not supported in this browser.');
-      return;
-    }
-
-    const rec = new SpeechRecognitionClass();
-    rec.continuous = true;
-    rec.interimResults = true;
-    rec.lang = 'en-IN'; // Calibrated for global/Indian English accents
-    rec.maxAlternatives = 1;
-
-    rec.onstart = () => {
-      if (shouldBeListeningRef.current) {
-        setIsCandidateSpeaking(false);
-      }
-    };
-
-    rec.onresult = (event: any) => {
-      if (!shouldBeListeningRef.current || isAgentSpeakingRef.current) return;
-
-      let currentInterim = '';
-      let newlyFinalized = '';
-
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        const item = event.results[i];
-        const transcriptPart = item[0]?.transcript || '';
-        if (item.isFinal) {
-          newlyFinalized += transcriptPart + ' ';
-        } else {
-          currentInterim += transcriptPart;
-        }
-      }
-
-      if (newlyFinalized) {
-        accumulatedFinalTextRef.current = (accumulatedFinalTextRef.current + ' ' + newlyFinalized).trim();
-        setSpokenAnswer(accumulatedFinalTextRef.current);
-      }
-
-      setInterimTranscript(currentInterim);
-      const fullUtterance = (accumulatedFinalTextRef.current + ' ' + currentInterim).trim();
-      const isSpeakingNow = Boolean(fullUtterance);
-      setIsCandidateSpeaking(isSpeakingNow);
-
-      // Speech Telemetry Engine: Compute rolling WPM & verbal filler counts
-      if (isSpeakingNow) {
-        if (!speechStartTimeRef.current) {
-          speechStartTimeRef.current = Date.now();
-        }
-        const words = fullUtterance.split(/\s+/).filter(Boolean);
-        const elapsedMins = (Date.now() - speechStartTimeRef.current) / 60000;
-        if (elapsedMins > 0.03) {
-          const calculatedWpm = Math.min(240, Math.max(50, Math.round(words.length / elapsedMins)));
-          setRollingWpm(calculatedWpm);
-        }
-
-        // Count verbal fillers with regex
-        const matches = fullUtterance.match(VERBAL_FILLER_REGEX);
-        setVerbalFillerCount(matches ? matches.length : 0);
-      }
-    };
-
-    rec.onerror = (event: any) => {
-      if (event.error === 'no-speech' || event.error === 'aborted') {
-        return;
-      }
-      if (event.error === 'not-allowed') {
-        setStatusMessage('Microphone access denied. Please allow microphone permission in browser settings.');
-      } else {
-        console.warn('[STT] SpeechRecognition error:', event.error);
-      }
-    };
-
-    rec.onend = () => {
-      setIsCandidateSpeaking(false);
-      // Keep-Alive: Chrome automatically kills recognition after short pauses.
-      // If we are in the listening window and call is active, restart after 200ms.
-      if (shouldBeListeningRef.current && !isAgentSpeakingRef.current && !isSubmittingRef.current && !isConcludedRef.current && !micMutedRef.current) {
-        if (keepAliveTimerRef.current) clearTimeout(keepAliveTimerRef.current);
-        keepAliveTimerRef.current = setTimeout(() => {
-          if (shouldBeListeningRef.current && !isAgentSpeakingRef.current && !isSubmittingRef.current) {
-            try {
-              rec.start();
-            } catch (_) {}
-          }
-        }, 200);
-      }
-    };
-
-    recognitionRef.current = rec;
-
-    return () => {
-      shouldBeListeningRef.current = false;
-      if (keepAliveTimerRef.current) clearTimeout(keepAliveTimerRef.current);
-      try {
-        rec.abort();
-      } catch (_) {}
-      recognitionRef.current = null;
-    };
-  }, []);
-
-  // Safe Half-Duplex STT Starters/Stoppers
-  const startListening = useCallback(() => {
-    if (isAgentSpeakingRef.current || isConcludedRef.current || micMutedRef.current || isSubmittingRef.current) return;
-    shouldBeListeningRef.current = true;
-    setIsCandidateSpeaking(false);
-    setInterimTranscript('');
-    setStatusMessage('');
-    speechStartTimeRef.current = Date.now();
-
-    if (recognitionRef.current) {
-      try {
-        recognitionRef.current.start();
-      } catch (err: any) {
-        // InvalidStateError means already running
-      }
-    }
-  }, []);
-
-  const stopListening = useCallback(() => {
-    shouldBeListeningRef.current = false;
-    if (keepAliveTimerRef.current) clearTimeout(keepAliveTimerRef.current);
-    if (recognitionRef.current) {
-      try {
-        recognitionRef.current.abort();
-      } catch (_) {}
-    }
-    setIsCandidateSpeaking(false);
-  }, []);
-
-  startListeningRef.current = startListening;
-  stopListeningRef.current = stopListening;
-
-  // Speak Utterance via High-Quality Microsoft Edge Neural TTS + Web Audio API
-  const speakUtterance = useCallback(async (text: string, onEndCallback?: () => void) => {
-    if (!text || !text.trim()) {
-      if (onEndCallback) onEndCallback();
-      return;
-    }
-
-    try {
-      // 1. Half-Duplex: Hard kill STT before AI speaks so she never transcribes her own voice
-      stopListeningRef.current();
-
-      // Stop previous playback
-      if (currentSourceNodeRef.current) {
-        try {
-          currentSourceNodeRef.current.stop();
-        } catch (_) {}
-        currentSourceNodeRef.current = null;
-      }
-      if (typeof window !== 'undefined' && window.speechSynthesis) {
-        window.speechSynthesis.cancel();
-      }
-      if (speechSafetyTimerRef.current) {
-        clearTimeout(speechSafetyTimerRef.current);
-        speechSafetyTimerRef.current = null;
-      }
-
-      setIsAgentSpeaking(true);
-      isAgentSpeakingRef.current = true;
-
-      // Ensure AudioContext is running (requires user interaction)
-      const ctx = audioContextRef.current;
-      if (ctx && ctx.state === 'suspended') {
-        await ctx.resume();
-      }
-
-      const pId = persona?.id || 'alex';
-      const cacheKey = `${pId}:${text.trim()}`;
-
-      let audioBuffer: AudioBuffer | null = null;
-      if (audioCacheRef.current.has(cacheKey)) {
-        audioBuffer = audioCacheRef.current.get(cacheKey) || null;
-      }
-
-      if (!audioBuffer && ctx) {
-        try {
-          const ttsUrl = getTtsAudioUrl(text, pId);
-          const resp = await fetch(ttsUrl);
-          if (resp.ok) {
-            const arrayBuffer = await resp.arrayBuffer();
-            if (arrayBuffer.byteLength > 500) {
-              audioBuffer = await ctx.decodeAudioData(arrayBuffer);
-              audioCacheRef.current.set(cacheKey, audioBuffer);
-            }
-          }
-        } catch (fetchErr) {
-          console.warn('[tts] Neural TTS fetch failed, falling back to browser SpeechSynthesis:', fetchErr);
-        }
-      }
-
-      let hasCompleted = false;
-      const completeSpeech = () => {
-        if (hasCompleted) return;
-        hasCompleted = true;
-        if (speechSafetyTimerRef.current) {
-          clearTimeout(speechSafetyTimerRef.current);
-          speechSafetyTimerRef.current = null;
-        }
-        setIsAgentSpeaking(false);
-        isAgentSpeakingRef.current = false;
-        setPlayingTurnId(null);
-
-        // Half-Duplex: 350ms settle window after AI finishes speaking, then re-arm STT
-        setTimeout(() => {
-          if (!isConcludedRef.current && !isSubmittingRef.current && !micMutedRef.current) {
-            startListeningRef.current();
-          }
-          if (onEndCallback) onEndCallback();
-        }, 350);
-      };
-
-      // 2. Play via Web Audio API if buffer acquired
-      if (audioBuffer && ctx) {
-        const source = ctx.createBufferSource();
-        source.buffer = audioBuffer;
-        source.connect(ctx.destination);
-        currentSourceNodeRef.current = source;
-
-        source.onended = completeSpeech;
-        const safetyDurationMs = Math.round(audioBuffer.duration * 1000) + 1200;
-        speechSafetyTimerRef.current = setTimeout(completeSpeech, safetyDurationMs);
-
-        source.start(0);
-        return;
-      }
-
-      // 3. Graceful Fallback: Browser SpeechSynthesis
-      if (typeof window !== 'undefined' && window.speechSynthesis) {
-        const utterance = new SpeechSynthesisUtterance(text);
-        activeUtteranceRef.current = utterance;
-
-        const voices = window.speechSynthesis.getVoices();
-        const chosenVoice = selectPersonaVoice(voices, pId);
-        if (chosenVoice) utterance.voice = chosenVoice;
-
-        utterance.onstart = () => {
-          setIsAgentSpeaking(true);
-          isAgentSpeakingRef.current = true;
-        };
-        utterance.onend = completeSpeech;
-        utterance.onerror = completeSpeech;
-
-        const wordCount = text.split(/\s+/).filter(Boolean).length;
-        const estimatedDurationMs = Math.max(2000, (wordCount / 2.3) * 1000 + 1200);
-        speechSafetyTimerRef.current = setTimeout(completeSpeech, estimatedDurationMs);
-
-        window.speechSynthesis.speak(utterance);
-        if (window.speechSynthesis.paused) {
-          window.speechSynthesis.resume();
-        }
-      } else {
-        completeSpeech();
-      }
-    } catch (err) {
-      console.error('[tts] Playback pipeline error:', err);
-      setIsAgentSpeaking(false);
-      isAgentSpeakingRef.current = false;
-      if (onEndCallback) onEndCallback();
-    }
-  }, [persona]);
-
-  // Turn Replay function for the ledger drawer
-  const playTurnAudio = useCallback((turnId: string, text: string) => {
-    setPlayingTurnId(turnId);
-    speakUtterance(text, () => {
-      setPlayingTurnId(null);
-    });
-  }, [speakUtterance]);
-
-  // Bulletproof Candidate Turn Submission (Answers & Clarification Requests)
   const submitTurn = useCallback(async (forcedText?: string, turnType: 'answer' | 'clarification' = 'answer') => {
-    if (isSubmittingRef.current || !sessionId) return;
-    isSubmittingRef.current = true;
+    const mic = input.current;
+    if (!canAnswer || submitting.current || !mic) return;
+    const clarification = turnType === 'clarification';
+    const text = clarification ? 'Could you clarify the constraints or give a hint?'
+      : (forcedText ?? (showManualInput ? manualText : mic.getText())).trim();
+    const code = codeSnippet.trim() || null;
+    if (!text && !code) {
+      setStatusMessage('Speak or type an answer before sending.');
+      return;
+    }
+    submitting.current = true;
+    mic.stop();
     setIsThinking(true);
-    setStatusMessage(turnType === 'clarification' ? 'Requesting Socratic clarification...' : 'Evaluating response against blueprint...');
-
-    // 1. Immediately abort STT so no further audio leaks
-    stopListeningRef.current();
-
-    // 2. Resolve candidate text: either forced, or accumulated finalized + trailing interim speech
-    let candidateText = (forcedText || '').trim();
-    if (!candidateText) {
-      const fullRecognized = (accumulatedFinalTextRef.current + ' ' + (interimTranscript || '')).trim();
-      candidateText = fullRecognized;
-    }
-
-    // Telemetry capture for this turn
-    const turnWpm = rollingWpm > 0 ? rollingWpm : 140.0;
-    const turnFillers = verbalFillerCount;
-    const currentCode = codeSnippet.trim() ? codeSnippet.trim() : null;
-
-    // Reset turn buffers for next exchange
-    accumulatedFinalTextRef.current = '';
-    setSpokenAnswer('');
-    setInterimTranscript('');
-    speechStartTimeRef.current = null;
-
-    if (!candidateText && !currentCode) {
-      candidateText = turnType === 'clarification'
-        ? 'Could you clarify the constraints or give a hint?'
-        : '[inaudible / faint audio]';
-    }
-
-    // Record candidate turn in local ledger
-    const candRecord: TurnRecord = {
-      id: `cand_${Date.now()}`,
-      speaker: 'candidate',
-      text: candidateText,
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-      questionIndex: currentQuestionIndex,
-      turnType: turnType,
-      codeSnippet: currentCode,
-      wpm: turnWpm,
-      fillerCount: turnFillers,
+    setStatusMessage(clarification ? 'Considering your question…' : 'Thinking…');
+    const candidate = {
+      ...turnRecord('candidate', text, currentQuestionIndex, turnType),
+      codeSnippet: code, wpm: rollingWpm || null, fillerCount: verbalFillerCount,
     };
-    setTurns(prev => [...prev, candRecord]);
-
     try {
-      const res = await sendInterviewTurn({
-        session_id: sessionId,
-        candidate_text: candidateText,
-        persona_id: persona?.id || 'alex',
+      const response = await sendInterviewTurn({
+        session_id: opening.session_id,
+        candidate_text: text,
+        persona_id: persona.id,
         turn_type: turnType,
-        code_snippet: currentCode,
-        wpm: turnWpm,
-        filler_count: turnFillers,
+        code_snippet: code,
+        wpm: candidate.wpm,
+        filler_count: candidate.fillerCount,
       });
-
-      setIsThinking(false);
-      isSubmittingRef.current = false;
-      setStatusMessage('');
-
-      // Record interviewer turn in local ledger
-      const aiRecord: TurnRecord = {
-        id: `ai_${Date.now()}`,
-        speaker: 'interviewer',
-        text: res.interviewer_text,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-        questionIndex: res.question_index,
-        turnType: turnType,
-      };
-      setTurns(prev => [...prev, aiRecord]);
-
-      if (res.total_questions) setTotalQuestions(res.total_questions);
-      setCurrentQuestionIndex(res.question_index);
-      if (res.current_question_text) setCurrentQuestionText(res.current_question_text);
-
-      if (res.is_finished) {
-        setIsConcluded(true);
-        speakUtterance(res.interviewer_text);
-      } else {
-        // Speak interviewer reply in crisp neural voice, which automatically re-arms STT upon finish!
-        speakUtterance(res.interviewer_text);
+      if (input.current !== mic) return;
+      if (!clarification) {
+        mic.reset();
+        setManualText('');
+        setShowManualInput(micMuted && showManualInput);
+        setCodeSnippet('');
       }
-    } catch (err) {
-      console.error('[interview] Turn transmission failed:', err);
-      setIsThinking(false);
-      isSubmittingRef.current = false;
+      const reply = turnRecord('interviewer', response.interviewer_text, response.question_index, response.stage);
+      setTurns(prev => [...prev, candidate, reply]);
+      setSession(response);
       setStatusMessage('');
-      const fallbackReply = "That's an interesting point. Let's dig deeper into the system trade-offs and failure modes.";
-      speakUtterance(fallbackReply);
+      setPlaying(reply);
+    } catch {
+      if (input.current !== mic) return;
+      setStatusMessage('Could not send your answer. Your draft is saved here. Please try again.');
+    } finally {
+      submitting.current = false;
+      setIsThinking(false);
     }
-  }, [sessionId, currentQuestionIndex, persona, interimTranscript, rollingWpm, verbalFillerCount, codeSnippet, speakUtterance]);
+  }, [canAnswer, codeSnippet, currentQuestionIndex, manualText, micMuted, opening.session_id, persona.id,
+    rollingWpm, showManualInput, verbalFillerCount]);
 
-  submitTurnRef.current = submitTurn;
-
-  // Initial Greeting Delivery on Mount
   useEffect(() => {
-    if (hasStarted || !sessionId) return;
-    setHasStarted(true);
-
-    const initGreeting = async () => {
-      try {
-        setIsThinking(true);
-        setStatusMessage('Connecting to interviewer persona...');
-        const res = await startInterviewSession({
-          session_id: sessionId,
-          persona_id: persona?.id || 'alex',
-          company: targetCompany,
-          role: targetRole,
-          seniority: seniority,
-          participant_name: participantName,
-        });
-
-        setIsThinking(false);
-        setStatusMessage('');
-
-        if (res.total_questions) setTotalQuestions(res.total_questions);
-        if (res.current_question_text) setCurrentQuestionText(res.current_question_text);
-        setCurrentQuestionIndex(0);
-
-        const greetingRecord: TurnRecord = {
-          id: `ai_greeting_${Date.now()}`,
-          speaker: 'interviewer',
-          text: res.interviewer_text,
-          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-          questionIndex: 0,
-          turnType: 'greeting',
-        };
-        setTurns([greetingRecord]);
-
-        // Speak greeting aloud via Edge Neural TTS
-        speakUtterance(res.interviewer_text);
-      } catch (err) {
-        console.error('[interview] Failed to start session greeting:', err);
-        setIsThinking(false);
-        setStatusMessage('');
-        const fallbackGreeting = `Hi ${participantName || 'there'}! I'm ${persona?.name || 'Alex Rivera'}, ready for your ${targetCompany || ''} interview. To begin, could you briefly introduce yourself?`;
-        speakUtterance(fallbackGreeting);
-      }
-    };
-
-    initGreeting();
-
-    return () => {
-      if (speechSafetyTimerRef.current) clearTimeout(speechSafetyTimerRef.current);
-      stopListeningRef.current();
-      if (currentSourceNodeRef.current) {
-        try {
-          currentSourceNodeRef.current.stop();
-        } catch (_) {}
-      }
-      if (typeof window !== 'undefined' && window.speechSynthesis) {
-        window.speechSynthesis.cancel();
-      }
-    };
-  }, [sessionId, hasStarted, persona, targetCompany, targetRole, seniority, participantName, speakUtterance]);
-
-  // Mic Toggle Handler
-  const toggleMic = () => {
-    const nextMuted = !micMuted;
-    setMicMuted(nextMuted);
-
-    if (nextMuted) {
-      stopListeningRef.current();
-    } else {
-      if (!isAgentSpeakingRef.current && !isConcludedRef.current) {
-        startListeningRef.current();
-      }
+    submitAnswer.current = text => { void submitTurn(text); };
+    function onKey(event: KeyboardEvent) {
+      if (event.code !== 'Space' || event.repeat || event.target instanceof HTMLInputElement ||
+          event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement) return;
+      event.preventDefault();
+      if (isAgentSpeaking) setPlaying(null);
+      else void submitTurn();
     }
-  };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isAgentSpeaking, submitTurn]);
 
-  // Manual Typed Text Submit
-  const handleManualSend = () => {
-    if (!manualText.trim()) return;
-    const text = manualText.trim();
-    setManualText('');
-    setShowManualInput(false);
-    submitTurn(text);
-  };
+  function toggleMic() {
+    setStatusMessage('');
+    if (micMuted) setShowManualInput(false);
+    setMicMuted(!micMuted);
+  }
 
-  // Live real-time recognized text preview
-  const livePreviewText = (spokenAnswer + ' ' + (interimTranscript ? `"${interimTranscript}"` : '')).trim();
+  function handleManualSend() {
+    if (manualText.trim()) void submitTurn(manualText);
+  }
 
   return (
     <div style={{
@@ -703,7 +239,7 @@ function LiveKitRoomWrapper({
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', color: persona?.accent_color || '#818cf8', textTransform: 'uppercase' }}>
-              Edge Neural Audio Studio (24kHz)
+              Voice interview
             </span>
             <span style={{ color: '#475569' }}>•</span>
             <span style={{ fontSize: 11, color: '#94a3b8', fontFamily: "'JetBrains Mono', monospace" }}>
@@ -735,7 +271,7 @@ function LiveKitRoomWrapper({
             fontWeight: 600,
           }}>
             <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#10b981', display: 'inline-block', boxShadow: '0 0 10px #10b981' }} />
-            Half-Duplex Active
+            {listening ? 'Mic active' : 'Mic paused'}
           </div>
           <div style={{
             display: 'flex',
@@ -948,6 +484,8 @@ function LiveKitRoomWrapper({
               ? (statusMessage || `⚡ ${persona?.name?.toUpperCase() || 'AI INTERVIEWER'} IS EVALUATING...`)
               : isAgentSpeaking
               ? `🎙️ ${persona?.name?.toUpperCase() || 'AI INTERVIEWER'} IS SPEAKING · SPACE TO INTERRUPT`
+              : showManualInput || editingCode
+              ? 'MIC PAUSED WHILE TYPING'
               : isCandidateSpeaking
               ? '🗣️ CANDIDATE SPEAKING (LIVE STREAMING STT)'
               : micMuted
@@ -957,19 +495,16 @@ function LiveKitRoomWrapper({
 
           <p style={{ fontSize: 13, color: '#94a3b8', margin: '8px 0 0', maxWidth: 560 }}>
             {isConcluded
-              ? 'You have completed all technical questions! Click "End Interview & Evaluate" below to view your dossier.'
+              ? 'You have completed all technical questions! Click "End & Evaluate" to view your report.'
+              : isAgentSpeaking
+              ? playing?.text
               : statusMessage
               ? statusMessage
-              : isAgentSpeaking
-              ? (turns[turns.length - 1]?.text ? `"${turns[turns.length - 1].text.slice(0, 110)}..."` : 'Listening carefully to your technical rationale.')
-              : isCandidateSpeaking
-              ? 'Transcribing in real time... Click "Send Answer" or press Spacebar when finished.'
-              : persona
-              ? `${persona.tagline || persona.signature_phrase} Take all the time you need to think through your approach.`
-              : 'Take all the time you need to think. Speak naturally into your mic.'}
+              : session.interviewer_text}
           </p>
 
-          {currentQuestionText && currentQuestionIndex > 0 && !isConcluded && (
+          {statusMessage && !isThinking && !isAgentSpeaking && <p>{session.interviewer_text}</p>}
+          {currentQuestionText && currentQuestionIndex > 0 && !isConcluded && session.stage === "follow_up" && (
             <div style={{
               marginTop: 10,
               fontSize: 12,
@@ -1058,7 +593,8 @@ function LiveKitRoomWrapper({
               ? `🗣️ Live STT: "${livePreviewText}"`
               : statusMessage
               ? statusMessage
-              : 'Mic active. Speak naturally; words stream live above. Click "Send Answer" or press Space when done.'}
+              : listening ? 'Speak naturally. Pause to send, or press Space when done.'
+              : isAgentSpeaking ? 'Press Space to interrupt.' : 'Microphone paused.'}
           </span>
         </div>
       </div>
@@ -1129,6 +665,8 @@ function LiveKitRoomWrapper({
 
             <textarea
               value={codeSnippet}
+              onFocus={() => setEditingCode(true)}
+              onBlur={() => setEditingCode(false)}
               onChange={(e) => setCodeSnippet(e.target.value)}
               placeholder={`// Write your ${scratchpadLang} code or sketch ASCII architecture diagrams here...\n// It will be sent automatically with your spoken answer and evaluated.`}
               rows={7}
@@ -1192,7 +730,7 @@ function LiveKitRoomWrapper({
             />
             <button
               onClick={handleManualSend}
-              disabled={!manualText.trim() || isThinking}
+              disabled={!manualText.trim() || !canAnswer}
               type="button"
               style={{
                 background: persona?.accent_color || '#6366f1',
@@ -1221,6 +759,7 @@ function LiveKitRoomWrapper({
           {/* Mute/Unmute Mic */}
           <button
             onClick={toggleMic}
+            disabled={isConcluded}
             type="button"
             style={{
               display: 'flex',
@@ -1244,7 +783,7 @@ function LiveKitRoomWrapper({
           {/* Feature 2: Socratic Clarification / Hint Button */}
           <button
             onClick={() => submitTurn(undefined, 'clarification')}
-            disabled={isAgentSpeaking || isThinking || currentQuestionIndex === 0}
+            disabled={!canAnswer || currentQuestionIndex === 0}
             type="button"
             title="Ask a clarifying question or request a constraint hint without burning a turn"
             style={{
@@ -1258,8 +797,8 @@ function LiveKitRoomWrapper({
               color: '#f59e0b',
               fontSize: 13,
               fontWeight: 600,
-              cursor: isAgentSpeaking || isThinking || currentQuestionIndex === 0 ? 'not-allowed' : 'pointer',
-              opacity: isAgentSpeaking || isThinking || currentQuestionIndex === 0 ? 0.45 : 1,
+              cursor: !canAnswer || currentQuestionIndex === 0 ? 'not-allowed' : 'pointer',
+              opacity: !canAnswer || currentQuestionIndex === 0 ? 0.45 : 1,
             }}
           >
             <HelpCircle size={15} />
@@ -1292,7 +831,11 @@ function LiveKitRoomWrapper({
 
           {/* Type instead toggle */}
           <button
-            onClick={() => setShowManualInput(!showManualInput)}
+            disabled={isConcluded}
+            onClick={() => {
+              if (!showManualInput && !manualText) setManualText(livePreviewText);
+              setShowManualInput(!showManualInput);
+            }}
             type="button"
             style={{
               display: 'flex',
@@ -1307,7 +850,7 @@ function LiveKitRoomWrapper({
               cursor: 'pointer',
             }}
           >
-            <span>💬 Type</span>
+            <span>{showManualInput ? 'Close typing' : '💬 Type'}</span>
           </button>
 
           {/* Toggle Ledger Drawer */}
@@ -1338,7 +881,7 @@ function LiveKitRoomWrapper({
           {/* Barge-In / Interrupt Button (when AI is speaking) */}
           {isAgentSpeaking ? (
             <button
-              onClick={handleBargeIn}
+              onClick={() => setPlaying(null)}
               type="button"
               title="Interrupt interviewer speech immediately and open mic"
               style={{
@@ -1363,7 +906,7 @@ function LiveKitRoomWrapper({
             /* Send Answer Button */
             <button
               onClick={() => submitTurn()}
-              disabled={isAgentSpeaking || isThinking}
+              disabled={!canAnswer}
               type="button"
               title="Click or press Spacebar to submit your answer"
               style={{
@@ -1379,32 +922,20 @@ function LiveKitRoomWrapper({
                 color: '#fff',
                 fontSize: 13,
                 fontWeight: 700,
-                cursor: isAgentSpeaking || isThinking ? 'not-allowed' : 'pointer',
-                opacity: isAgentSpeaking || isThinking ? 0.45 : 1,
+                cursor: !canAnswer ? 'not-allowed' : 'pointer',
+                opacity: !canAnswer ? 0.45 : 1,
                 boxShadow: isCandidateSpeaking || livePreviewText ? '0 0 18px rgba(244, 63, 94, 0.5)' : '0 0 12px rgba(99, 102, 241, 0.2)',
                 transition: 'all 0.2s ease',
               }}
             >
               <Send size={15} />
-              <span>{isThinking ? 'Evaluating...' : 'Send Answer (Space)'}</span>
+              <span>{isThinking ? 'Thinking…' : 'Send Answer (Space)'}</span>
             </button>
           )}
 
           {/* End & Evaluate Button */}
           <button
-            onClick={() => {
-              if (speechSafetyTimerRef.current) clearTimeout(speechSafetyTimerRef.current);
-              stopListeningRef.current();
-              if (currentSourceNodeRef.current) {
-                try {
-                  currentSourceNodeRef.current.stop();
-                } catch (_) {}
-              }
-              if (typeof window !== 'undefined' && window.speechSynthesis) {
-                window.speechSynthesis.cancel();
-              }
-              onLeave();
-            }}
+            onClick={onLeave}
             type="button"
             style={{
               display: 'flex',
@@ -1497,7 +1028,8 @@ function LiveKitRoomWrapper({
                         {t.speaker === 'interviewer' && (
                           <button
                             type="button"
-                            onClick={() => playTurnAudio(t.id, t.text)}
+                            disabled={isThinking}
+                            onClick={() => setPlaying(t)}
                             style={{
                               display: 'inline-flex',
                               alignItems: 'center',

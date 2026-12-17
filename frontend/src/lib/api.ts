@@ -280,6 +280,7 @@ export interface InterviewChatResponse {
 }
 
 export const startInterviewSession = (payload: {
+  blueprint_session_id?: string;
   session_id: string;
   persona_id?: string;
   company?: string;

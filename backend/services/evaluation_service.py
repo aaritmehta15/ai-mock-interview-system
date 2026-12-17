@@ -276,7 +276,9 @@ async def evaluate_session(session_id: str, force_reevaluate: bool = False) -> E
     
     # Check asked questions
     interviewer_indices = ledger_service.get_asked_question_indices(session_id)
-    has_indexed_turns = len(interviewer_indices) > 0
+    # Browser interviews reserve zero for the introduction. Other clients start at zero.
+    chat_session = any(t.turn_type == "greeting" for t in turns)
+    has_indexed_turns = chat_session or bool(interviewer_indices)
     asked_indices = interviewer_indices if has_indexed_turns else None
     
     question_evaluations: List[QuestionEvaluation] = []
@@ -294,8 +296,8 @@ async def evaluate_session(session_id: str, force_reevaluate: bool = False) -> E
         # ANTI-PHANTOM GUARANTEE:
         # If index tracking is active and this question wasn't voiced, mark UNREACHED.
         # Questions in chat_service are 1-indexed (Q1 has question_index 1).
-        q_num = idx + 1
-        if asked_indices is not None and (idx not in asked_indices and q_num not in asked_indices):
+        q_num = idx + 1 if chat_session else idx
+        if asked_indices is not None and q_num not in asked_indices:
             question_evaluations.append(QuestionEvaluation(
                 question_id=question.id,
                 question_text=question.text,
@@ -312,7 +314,8 @@ async def evaluate_session(session_id: str, force_reevaluate: bool = False) -> E
         if has_indexed_turns:
             candidate_turns = [
                 t for t in turns
-                if t.speaker == TurnSpeaker.CANDIDATE and (t.question_index == idx or t.question_index == q_num)
+                if t.speaker == TurnSpeaker.CANDIDATE and t.question_index == q_num
+                and t.turn_type != "clarification"
             ]
             combined_candidate_text = " ".join(t.text for t in candidate_turns)
             combined_candidate_code = "\n".join(t.code_snippet for t in candidate_turns if t.code_snippet)

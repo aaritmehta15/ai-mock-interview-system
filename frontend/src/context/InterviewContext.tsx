@@ -18,7 +18,7 @@ interface InterviewContextType {
   setSelectedPersona: (p: PersonaProfile | null) => void;
   setLatestReport: (r: EvaluationReport | null) => void;
   initSession: () => string;
-  startFreshSession: () => string;
+  startFreshSession: (id?: string) => string;
   resetSession: () => void;
 }
 
@@ -89,15 +89,14 @@ export function InterviewProvider({ children }: { children: ReactNode }) {
     sessionStorage.setItem(`${STORAGE_KEY}_persona`, selectedPersonaId);
   }, [sessionId, targetCompany, targetRole, seniority, selectedPersonaId]);
 
-  const initSession = () => {
-    const newId = `sess_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+  const initSession = (newId = `sess_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`) => {
     setSessionId(newId);
     sessionStorage.setItem(`${STORAGE_KEY}_id`, newId);
     return newId;
   };
 
-  const startFreshSession = () => {
-    const newId = initSession();
+  const startFreshSession = (id?: string) => {
+    const newId = initSession(id);
     setLatestReport(null);
     return newId;
   };
