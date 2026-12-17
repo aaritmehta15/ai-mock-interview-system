@@ -38,15 +38,14 @@ Before opening a pull request, you **must** verify that all automated tests pass
 
 ### Backend Tests:
 ```bash
-cd backend
-source venv/bin/activate    # or venv\Scripts\activate on Windows
-python -m unittest discover tests -v
+python -m unittest discover -s backend/tests -v
 ```
-*All 31 tests must pass (`OK`).*
+Run this from the repository root with the backend virtual environment activated.
 
 ### Frontend Build & Lint:
 ```bash
 cd frontend
+node --test voice.test.mjs
 npm run lint
 npm run build
 ```
@@ -90,7 +89,7 @@ We adhere to the [Conventional Commits](https://www.conventionalcommits.org/) sp
 
 Under the terms of the **MIT License**, preserving the copyright notice (`Copyright (c) 2026 Aarit Mehta`) in all copies and substantial portions is a strict legal requirement.
 
-If you fork, adapt, benchmark, build upon, or reference this codebase or its underlying architectural concepts (including the *Append-Only SQLite Turn Ledger*, the *Anti-Phantom Evaluation Protocol*, the *Dynamic Blueprint Engine*, or the *Sub-650ms WebRTC Voice Pipeline*):
+If you fork, adapt, benchmark, build upon, or reference this codebase or its underlying architectural concepts (including the *Append-Only SQLite Turn Ledger*, the *Anti-Phantom Evaluation Protocol*, the *Dynamic Blueprint Engine*, or the *browser voice pipeline*):
 
 1. **Mandatory Credit**: You **MUST** provide clear, prominent credit to **Aarit Mehta** as the original creator.
 2. **Visible Repository Link**: You **MUST** link back directly to this original repository in your `README.md`, documentation, or publication:  
