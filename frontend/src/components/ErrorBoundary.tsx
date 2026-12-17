@@ -92,7 +92,7 @@ export default class ErrorBoundary extends Component<Props, State> {
             </h2>
 
             <p style={{ fontSize: 13, color: '#94a3b8', lineHeight: 1.6, marginBottom: 20 }}>
-              An unexpected render anomaly occurred. Your interview audio session data and ledger are safely preserved in SQLite.
+              Something went wrong. Reload the page to try again.
             </p>
 
             {this.state.error && (

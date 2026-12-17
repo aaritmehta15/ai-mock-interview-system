@@ -1,7 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Mic, ShieldCheck, Zap, ArrowRight, Sparkles, Terminal, CheckCircle2 } from 'lucide-react';
+import { Mic, Zap, ArrowRight } from 'lucide-react';
 
 export default function Login() {
   const { user, signInWithGoogle, fastPassLogin } = useAuth();
@@ -80,7 +80,7 @@ export default function Login() {
             AI MOCK INTERVIEWER
           </h1>
           <p style={{ color: '#94a3b8', fontSize: 14 }}>
-            Autonomous Real-Time Technical Voice Assessment for Senior & Staff Engineers
+            Practice a technical interview by voice.
           </p>
         </div>
 
@@ -94,18 +94,11 @@ export default function Login() {
           }}
         >
           <div style={{ marginBottom: 24 }}>
-            <span
-              className="status-pill status-pill-cyan"
-              style={{ marginBottom: 12, display: 'inline-flex' }}
-            >
-              <Sparkles size={12} />
-              PROGRESSIVE ONBOARDING GATEWAY
-            </span>
             <h2 style={{ fontSize: 20, fontWeight: 700, marginBottom: 6 }}>
-              Welcome to the Assessment Suite
+              Welcome
             </h2>
             <p style={{ color: '#94a3b8', fontSize: 13, lineHeight: 1.5 }}>
-              Choose your authentication pathway. For instant evaluation and portfolio inspection, use the 0-Friction Fast-Pass.
+              Sign in with Google or continue as a guest.
             </p>
           </div>
 
@@ -126,7 +119,7 @@ export default function Login() {
               </span>
             </div>
             <p style={{ fontSize: 12, color: '#94a3b8', marginBottom: 14, lineHeight: 1.4 }}>
-              Enter immediately with a pre-configured Staff Candidate profile to tour the site and test the live voice engine.
+              Choose a sample profile to practice as a guest.
             </p>
             <div style={{ display: 'flex', gap: 8 }}>
               <button
@@ -198,33 +191,9 @@ export default function Login() {
                 d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
               />
             </svg>
-            Continue with Google Workspace
+            Continue with Google
           </button>
 
-          {/* System Guarantees Footer */}
-          <div
-            style={{
-              marginTop: 24,
-              paddingTop: 16,
-              borderTop: '1px solid rgba(255, 255, 255, 0.06)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 8,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11, color: '#64748b' }}>
-              <ShieldCheck size={14} color="#10b981" />
-              <span>Zero-Hallucination Append-Only SQLite Ledger</span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11, color: '#64748b' }}>
-              <Terminal size={14} color="#38bdf8" />
-              <span>Full-Duplex WebRTC LiveKit Agents & Gemini Live</span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11, color: '#64748b' }}>
-              <CheckCircle2 size={14} color="#a78bfa" />
-              <span>Staff Hiring Committee Binary Assertion Grading</span>
-            </div>
-          </div>
         </div>
       </div>
     </div>

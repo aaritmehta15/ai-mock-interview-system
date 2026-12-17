@@ -225,35 +225,6 @@ export default function Personas() {
                   </p>
                 </div>
 
-                {/* Technical Parameters */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 18 }}>
-                  <div
-                    style={{
-                      background: 'rgba(255, 255, 255, 0.02)',
-                      border: '1px solid rgba(255, 255, 255, 0.04)',
-                      borderRadius: 8,
-                      padding: '8px 10px',
-                    }}
-                  >
-                    <div style={{ fontSize: 10, color: '#64748b', marginBottom: 2 }}>PAUSE TOLERANCE</div>
-                    <div style={{ fontSize: 13, fontWeight: 600, color: '#f8fafc', fontFamily: "'JetBrains Mono', monospace" }}>
-                      {p.pause_tolerance}s cadence
-                    </div>
-                  </div>
-                  <div
-                    style={{
-                      background: 'rgba(255, 255, 255, 0.02)',
-                      border: '1px solid rgba(255, 255, 255, 0.04)',
-                      borderRadius: 8,
-                      padding: '8px 10px',
-                    }}
-                  >
-                    <div style={{ fontSize: 10, color: '#64748b', marginBottom: 2 }}>VOICE MODEL</div>
-                    <div style={{ fontSize: 13, fontWeight: 600, color: p.accent_color, fontFamily: "'JetBrains Mono', monospace" }}>
-                      {p.voice_model}
-                    </div>
-                  </div>
-                </div>
               </div>
 
               {/* Audition Trigger */}

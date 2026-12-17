@@ -15,11 +15,11 @@ import { useAuth } from '../context/AuthContext';
 
 const NAV_ITEMS = [
   { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
-  { to: '/setup', icon: Sparkles, label: 'New Interview', badge: 'Start' },
-  { to: '/interview', icon: Mic, label: 'Interview Chamber', badge: 'Live' },
+  { to: '/setup', icon: Sparkles, label: 'New Interview' },
+  { to: '/interview', icon: Mic, label: 'Voice Interview' },
   { to: '/evaluation', icon: ShieldCheck, label: 'Evaluation Report' },
-  { to: '/history', icon: History, label: 'Past Sessions', badge: 'History' },
-  { to: '/personas', icon: Users, label: 'Interviewer Staff' },
+  { to: '/history', icon: History, label: 'Past Sessions' },
+  { to: '/personas', icon: Users, label: 'Interviewers' },
 ];
 
 export default function Sidebar() {
@@ -111,7 +111,7 @@ export default function Sidebar() {
           >
             Navigation
           </span>
-          {NAV_ITEMS.map(({ to, icon: Icon, label, badge }) => (
+          {NAV_ITEMS.map(({ to, icon: Icon, label }) => (
             <NavLink key={to} to={to} style={{ textDecoration: 'none' }}>
               {({ isActive }) => (
                 <div
@@ -132,21 +132,6 @@ export default function Sidebar() {
                   <span style={{ fontSize: 13, fontWeight: isActive ? 600 : 500, flex: 1 }}>
                     {label}
                   </span>
-                  {badge && (
-                    <span
-                      style={{
-                        fontSize: 10,
-                        padding: '1px 6px',
-                        borderRadius: 99,
-                        background: 'rgba(16, 185, 129, 0.15)',
-                        color: '#10b981',
-                        border: '1px solid rgba(16, 185, 129, 0.3)',
-                        fontFamily: "'JetBrains Mono', monospace",
-                      }}
-                    >
-                      {badge}
-                    </span>
-                  )}
                   {isActive && <ChevronRight size={14} color="#818cf8" />}
                 </div>
               )}
@@ -154,39 +139,6 @@ export default function Sidebar() {
           ))}
         </nav>
 
-        {/* Clean System Status Widget */}
-        <div style={{ padding: '0 12px', marginTop: 12 }}>
-          <div
-            style={{
-              padding: '12px 14px',
-              background: 'rgba(255, 255, 255, 0.02)',
-              border: '1px solid rgba(255, 255, 255, 0.05)',
-              borderRadius: 12,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 10,
-            }}
-          >
-            <span
-              style={{
-                width: 8,
-                height: 8,
-                borderRadius: '50%',
-                background: '#10b981',
-                boxShadow: '0 0 10px #10b981',
-                flexShrink: 0,
-              }}
-            />
-            <div>
-              <div style={{ fontSize: 11, fontWeight: 600, color: '#f8fafc' }}>
-                Voice Engine Ready
-              </div>
-              <div style={{ fontSize: 10, color: '#64748b' }}>
-                LiveKit WebRTC · Sub-Second
-              </div>
-            </div>
-          </div>
-        </div>
       </div>
 
       {/* Bottom Profile / Auth / Guest Status */}

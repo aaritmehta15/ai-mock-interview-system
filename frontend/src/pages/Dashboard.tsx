@@ -250,7 +250,7 @@ export default function Dashboard() {
               style={{ padding: '12px 20px', fontSize: 14 }}
             >
               <HistoryIcon size={16} />
-              <span>View Past Dossiers</span>
+              <span>Past interviews</span>
             </button>
           </div>
         </div>
@@ -357,7 +357,7 @@ export default function Dashboard() {
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
           <div>
             <h2 style={{ fontSize: 18, fontWeight: 700, color: '#f8fafc', margin: 0 }}>
-              Recent Mock Interview Dossiers
+              Recent interviews
             </h2>
             <p style={{ fontSize: 12, color: '#64748b', margin: '4px 0 0 0' }}>
               Review objective binary assertions, transcripts, and hire recommendations from past sessions
@@ -458,7 +458,7 @@ export default function Dashboard() {
                       gap: 4,
                     }}
                   >
-                    <span>View Dossier</span>
+                    <span>View report</span>
                     <ArrowRight size={14} />
                   </span>
                 </div>
@@ -481,7 +481,7 @@ export default function Dashboard() {
               No Completed Interviews Yet
             </h3>
             <p style={{ fontSize: 13, color: '#94a3b8', maxWidth: 480, margin: '0 auto 20px', lineHeight: 1.5 }}>
-              Launch your first calibrated mock interview session above. Your spoken answers will be scored across 6 real-world dimensions with verbatim evidence citations.
+              Your interview reports will appear here after your first session.
             </p>
             <button
               type="button"

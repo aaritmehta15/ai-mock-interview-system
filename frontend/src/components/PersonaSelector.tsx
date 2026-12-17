@@ -6,7 +6,6 @@ import {
   Zap,
   CheckCircle2,
   Clock,
-  HelpCircle,
   TrendingUp,
 } from 'lucide-react';
 import type { Persona } from '../lib/api';
@@ -234,27 +233,6 @@ export default function PersonaSelector({
                 </div>
               </div>
 
-              {/* Bottom Telemetry Footer */}
-              <div
-                style={{
-                  paddingTop: 12,
-                  borderTop: '1px solid rgba(255, 255, 255, 0.06)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  fontSize: 11,
-                  fontFamily: "'JetBrains Mono', monospace",
-                  color: '#64748b',
-                }}
-              >
-                <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                  <HelpCircle size={12} color="#64748b" />
-                  Pause: {persona.pause_tolerance_seconds ?? persona.pause_tolerance ?? 3}s
-                </span>
-                <span style={{ color: '#94a3b8' }}>
-                  {(persona.probe_style || 'Socratic Assessment').split('&')[0].trim()}
-                </span>
-              </div>
             </motion.div>
           );
         })}

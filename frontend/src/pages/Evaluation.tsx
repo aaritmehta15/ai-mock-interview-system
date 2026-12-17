@@ -118,7 +118,7 @@ export default function Evaluation() {
         if (isMounted) {
           setErrorMsg(
             err.response?.data?.detail ||
-              'Evaluation dossier could not be compiled. Please ensure the voice session has completed and try again.'
+              'Finish the interview before opening your report.'
           );
         }
       } finally {
@@ -184,10 +184,10 @@ export default function Evaluation() {
       >
         <Loader2 size={36} className="animate-spin" color="#6366f1" />
         <h2 style={{ fontSize: 18, fontWeight: 700, color: '#f8fafc' }}>
-          Compiling Staff Hiring Committee Dossier...
+          Preparing your feedback…
         </h2>
         <p style={{ fontSize: 13, color: '#94a3b8' }}>
-          Auditing verified turns in SQLite Turn Ledger & evaluating binary assertions.
+          Reviewing the answers in your transcript.
         </p>
       </div>
     );
@@ -270,7 +270,7 @@ export default function Evaluation() {
             <>
               <AlertCircle size={40} color="#f43f5e" style={{ margin: '0 auto 16px' }} />
               <h2 style={{ fontSize: 20, fontWeight: 700, marginBottom: 8, color: '#f8fafc' }}>
-                Evaluation Dossier Unavailable
+                Report unavailable
               </h2>
               <p style={{ color: '#94a3b8', fontSize: 13, marginBottom: 24, lineHeight: 1.5 }}>
                 {errorMsg}
@@ -322,7 +322,7 @@ export default function Evaluation() {
   const tradeoffScore = report.competencies?.tradeoff_intuition_score ?? report.tradeoff_score ?? 0;
   const summaryText =
     report.hiring_committee_summary ||
-    'Evaluation compiled strictly against verified turns in the append-only SQLite Turn Ledger.';
+    'Your feedback is based on the answers in your transcript.';
 
   return (
     <div style={{ maxWidth: 1040, margin: '0 auto', padding: '40px 24px' }}>
@@ -331,21 +331,10 @@ export default function Evaluation() {
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, flexWrap: 'wrap', gap: 12 }}>
           <span className="status-pill status-pill-emerald">
             <ShieldCheck size={12} />
-            EVALUATION REPORT · EVIDENCE GROUNDED
+            INTERVIEW REPORT
           </span>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span
-              style={{
-                fontSize: 11,
-                fontFamily: "'JetBrains Mono', monospace",
-                color: '#64748b',
-                marginRight: 6,
-              }}
-            >
-              SHA-256: {report.session_hash ? report.session_hash.slice(0, 16) + '...' : 'VERIFIED'}
-            </span>
-
             <button
               type="button"
               onClick={handleDownloadJSON}
@@ -418,11 +407,10 @@ export default function Evaluation() {
             marginBottom: 6,
           }}
         >
-          Candidate Assessment & Hiring Committee Dossier
+          Interview feedback
         </h1>
         <p style={{ color: '#94a3b8', fontSize: 14 }}>
           Calibrated assessment for <strong>{report.company || targetCompany || 'Target Organization'}</strong> · <strong>{report.role || targetRole || 'Software Engineering Track'}</strong>.
-          Evaluated strictly against verified turns in the SQLite Turn Ledger.
         </p>
       </motion.div>
 
@@ -474,7 +462,7 @@ export default function Evaluation() {
                 style={{ fontSize: 12, padding: '8px 14px' }}
               >
                 <Download size={14} />
-                <span>Export Audit JSON</span>
+                <span>Download report</span>
               </button>
               <button
                 type="button"
@@ -483,7 +471,7 @@ export default function Evaluation() {
                 style={{ fontSize: 12, padding: '8px 14px' }}
               >
                 <Terminal size={14} />
-                <span>{showLedgerDrawer ? 'Hide Turn Ledger' : 'Audit Turn Ledger'}</span>
+                <span>{showLedgerDrawer ? 'Hide transcript' : 'View transcript'}</span>
               </button>
               <button
                 type="button"
@@ -661,7 +649,7 @@ export default function Evaluation() {
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <Terminal size={16} color="#818cf8" />
               <h3 style={{ fontSize: 14, fontWeight: 700, color: '#f8fafc' }}>
-                Append-Only SQLite Turn Ledger (SHA-256 Digest: {report.session_hash})
+                Interview transcript
               </h3>
             </div>
             <span style={{ fontSize: 11, color: '#64748b' }}>
@@ -692,7 +680,7 @@ export default function Evaluation() {
                 </div>
               ))
             ) : (
-              <span style={{ color: '#64748b' }}>No raw turns retrieved from ledger.</span>
+              <span style={{ color: '#64748b' }}>No transcript available.</span>
             )}
           </div>
         </div>
@@ -702,7 +690,7 @@ export default function Evaluation() {
       <div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
           <h2 style={{ fontSize: 18, fontWeight: 700, color: '#f8fafc' }}>
-            Question-by-Question Binary Assertion Audit
+            Feedback by question
           </h2>
           <span style={{ fontSize: 12, color: '#64748b' }}>
             {questionsList.filter((q) => q.status !== 'UNREACHED' && q.reached !== false).length} Reached ·{' '}
@@ -762,7 +750,7 @@ export default function Evaluation() {
                         fontFamily: "'JetBrains Mono', monospace",
                       }}
                     >
-                      0.0 WEIGHT · ZERO HALLUCINATION
+                      NOT SCORED
                     </span>
                   </div>
                 </div>

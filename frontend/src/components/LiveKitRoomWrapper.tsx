@@ -4,7 +4,6 @@ import {
   MicOff,
   PhoneOff,
   Volume2,
-  ShieldCheck,
   Send,
   Sparkles,
   MessageSquare,
@@ -17,7 +16,6 @@ import {
   Activity,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import LatencyTelemetry from './LatencyTelemetry';
 
 import {
   type InterviewChatResponse,
@@ -139,7 +137,7 @@ function LiveKitRoomWrapper({
     if (!playing) return;
     const url = getTtsAudioUrl(playing.text, persona.id);
     return playVoice(audioContext, url, playing.text, persona.id, played => {
-      if (!played) setStatusMessage('Audio unavailable. Replay from Turns or read the question below.');
+      if (!played) setStatusMessage('Audio unavailable. Replay from the transcript or read the question below.');
       setPlaying(null);
     });
   }, [playing, audioContext, persona.id]);
@@ -255,12 +253,6 @@ function LiveKitRoomWrapper({
         </div>
         
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <LatencyTelemetry
-            isCallActive={true}
-            isAgentSpeaking={isAgentSpeaking}
-            isCandidateSpeaking={isCandidateSpeaking}
-            currentTurnCount={turns.length}
-          />
           <div style={{
             display: 'flex',
             alignItems: 'center',
@@ -275,21 +267,6 @@ function LiveKitRoomWrapper({
           }}>
             <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#10b981', display: 'inline-block', boxShadow: '0 0 10px #10b981' }} />
             {listening ? 'Mic active' : 'Mic paused'}
-          </div>
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-            padding: '5px 12px',
-            background: 'rgba(99, 102, 241, 0.12)',
-            border: '1px solid rgba(99, 102, 241, 0.35)',
-            borderRadius: 99,
-            color: '#818cf8',
-            fontSize: 12,
-            fontWeight: 600,
-          }}>
-            <ShieldCheck size={14} />
-            SHA-256 Ledger
           </div>
         </div>
       </div>
@@ -490,7 +467,7 @@ function LiveKitRoomWrapper({
               : showManualInput || editingCode
               ? 'MIC PAUSED WHILE TYPING'
               : isCandidateSpeaking
-              ? '🗣️ CANDIDATE SPEAKING (LIVE STREAMING STT)'
+              ? '🗣️ YOU’RE SPEAKING'
               : micMuted
               ? '🔇 MICROPHONE MUTED'
               : `👂 ${persona?.name?.toUpperCase() || 'AI INTERVIEWER'} IS LISTENING · SPEAK FREELY`}
@@ -593,7 +570,7 @@ function LiveKitRoomWrapper({
             whiteSpace: 'nowrap',
           }}>
             {livePreviewText
-              ? `🗣️ Live STT: "${livePreviewText}"`
+              ? `You: "${livePreviewText}"`
               : statusMessage
               ? statusMessage
               : isAgentSpeaking && listening ? 'Start speaking to interrupt. Space works too.'
@@ -875,7 +852,7 @@ function LiveKitRoomWrapper({
             }}
           >
             <MessageSquare size={15} />
-            <span>Turns ({turns.length})</span>
+            <span>Transcript ({turns.length})</span>
             {showTranscript ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
           </button>
         </div>
@@ -981,10 +958,10 @@ function LiveKitRoomWrapper({
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
               <span style={{ fontSize: 11, fontWeight: 700, color: '#818cf8', fontFamily: "'JetBrains Mono', monospace" }}>
-                CHRONOLOGICAL TURN LEDGER (SHA-256 AUDIT TRAIL)
+                TRANSCRIPT
               </span>
               <span style={{ fontSize: 11, color: '#64748b' }}>
-                {turns.length} Spoken Turns Recorded
+                {turns.length} messages
               </span>
             </div>
 

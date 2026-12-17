@@ -105,7 +105,7 @@ export default function History() {
             </h1>
           </div>
           <p style={{ fontSize: 14, color: '#94a3b8', margin: 0 }}>
-            Every interview session, question blueprint, and verified evaluation dossier preserved for review.
+            Review your past interviews and feedback.
           </p>
         </div>
 
@@ -139,9 +139,6 @@ export default function History() {
           <div style={{ fontSize: 32, fontWeight: 800, color: '#f8fafc' }}>
             {totalInterviews}
           </div>
-          <div style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>
-            Recorded in SQLite Turn Ledger
-          </div>
         </div>
 
         <div className="studio-card" style={{ padding: 20 }}>
@@ -158,7 +155,7 @@ export default function History() {
 
         <div className="studio-card" style={{ padding: 20 }}>
           <div style={{ fontSize: 12, color: '#94a3b8', fontWeight: 600, marginBottom: 8 }}>
-            Evaluated Dossiers
+            Completed reports
           </div>
           <div style={{ fontSize: 32, fontWeight: 800, color: '#818cf8' }}>
             {evaluatedSessions.length}

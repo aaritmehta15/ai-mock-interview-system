@@ -160,10 +160,10 @@ export default function Interview() {
       >
         <Loader2 size={36} className="animate-spin" color="#6366f1" />
         <h2 style={{ fontSize: 20, fontWeight: 700, color: '#f8fafc' }}>
-          Auditing Spoken Turns & Synthesizing Executive Dossier...
+          Preparing your feedback…
         </h2>
         <p style={{ fontSize: 13, color: '#94a3b8' }}>
-          Evaluating binary assertions against SQLite Turn Ledger (SHA-256 protected).
+          Reviewing the questions you answered.
         </p>
       </div>
     );
@@ -176,7 +176,7 @@ export default function Interview() {
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
           <span className="status-pill status-pill-amber">
             <Activity size={12} />
-            LIVE INTERVIEW CHAMBER · VOICE ASSESSMENT
+            VOICE INTERVIEW
           </span>
           <span style={{ fontSize: 12, color: '#64748b', fontFamily: "'JetBrains Mono', monospace" }}>
             SESSION: {sessionId.slice(0, 16)}...
@@ -197,7 +197,7 @@ export default function Interview() {
               {targetCompany} · {seniority} {targetRole.replace(new RegExp(`^${seniority}\\s*`, 'i'), '')}
             </h1>
             <p style={{ color: '#94a3b8', fontSize: 13 }}>
-              Sparring with <strong style={{ color: persona.accent_color }}>{persona.name}</strong> ({persona.title})
+              Interview with <strong style={{ color: persona.accent_color }}>{persona.name}</strong> ({persona.title})
             </p>
           </div>
 
@@ -269,10 +269,10 @@ export default function Interview() {
           </div>
 
           <h2 style={{ fontSize: 24, fontWeight: 700, color: '#f8fafc', marginBottom: 8 }}>
-            Ready to Enter the Technical Voice Chamber
+            Ready for your interview?
           </h2>
           <p style={{ color: '#94a3b8', fontSize: 14, maxWidth: 540, margin: '0 auto 20px', lineHeight: 1.6 }}>
-            {persona.name} will greet you autonomously when your microphone connects. Speak naturally. All turns are preserved in the append-only ledger.
+            {persona.name} will introduce themselves first. Allow microphone access to answer by voice. You can interrupt by speaking.
           </p>
 
           {/* Interactive Target Calibration Card */}
@@ -423,32 +423,12 @@ export default function Interview() {
               ) : (
                 <>
                   <Mic size={16} />
-                  <span>Launch Live Sound Studio</span>
+                  <span>Start interview</span>
                 </>
               )}
             </button>
           </div>
 
-          {/* System Specs Footer */}
-          <div
-            style={{
-              marginTop: 36,
-              paddingTop: 20,
-              borderTop: '1px solid rgba(255, 255, 255, 0.06)',
-              display: 'flex',
-              justifyContent: 'center',
-              gap: 24,
-              fontSize: 11,
-              color: '#64748b',
-              fontFamily: "'JetBrains Mono', monospace",
-            }}
-          >
-            <span>HANDS-FREE ANSWERS</span>
-            <span>•</span>
-            <span>SPEAK TO INTERRUPT</span>
-            <span>•</span>
-            <span>AUTONOMOUS GREETING</span>
-          </div>
         </div>
       )}
     </div>
