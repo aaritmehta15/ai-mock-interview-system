@@ -115,7 +115,7 @@ export default function Login() {
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
               <Zap size={16} color="#818cf8" />
               <span style={{ fontWeight: 600, fontSize: 13, color: '#c7d2fe' }}>
-                Recruiter & Evaluator Fast-Pass
+                Continue as a guest
               </span>
             </div>
             <p style={{ fontSize: 12, color: '#94a3b8', marginBottom: 14, lineHeight: 1.4 }}>
@@ -128,7 +128,7 @@ export default function Login() {
                 className="btn-primary"
                 style={{ flex: 1, fontSize: 12, padding: '8px 12px' }}
               >
-                <span>Staff Systems Fast-Pass</span>
+                <span>Systems engineering</span>
                 <ArrowRight size={14} />
               </button>
               <button
@@ -137,7 +137,7 @@ export default function Login() {
                 className="btn-secondary"
                 style={{ flex: 1, fontSize: 12, padding: '8px 12px' }}
               >
-                <span>ML Fast-Pass</span>
+                <span>Machine learning</span>
               </button>
             </div>
           </div>

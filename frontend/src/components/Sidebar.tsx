@@ -90,9 +90,6 @@ export default function Sidebar() {
                   AI MOCK INTERVIEWER
                 </span>
               </div>
-              <p style={{ fontSize: 11, color: '#64748b', margin: '2px 0 0' }}>
-                Real-Time Voice Technical Prep
-              </p>
             </div>
           </div>
         </div>
