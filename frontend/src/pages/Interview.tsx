@@ -445,7 +445,7 @@ export default function Interview() {
           >
             <span>HANDS-FREE ANSWERS</span>
             <span>•</span>
-            <span>SPACE TO INTERRUPT</span>
+            <span>SPEAK TO INTERRUPT</span>
             <span>•</span>
             <span>AUTONOMOUS GREETING</span>
           </div>

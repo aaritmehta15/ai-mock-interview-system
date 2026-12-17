@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 import { createVoiceInput } from './src/lib/voiceInput.ts';
 import { playVoice } from './src/lib/voicePlayback.ts';
 
-function setup(t) {
+function setup(t, prompt = '') {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const sessions = [];
   const answers = [];
   const errors = [];
+  const interruptions = [];
   class Recognition {
-    start() { sessions.push(this); }
+    start() { sessions.push(this); this.onstart(); }
     abort() { this.onend(); }
     say(...segments) {
       this.onresult({ results: segments.map(([transcript, isFinal = true]) => ({
@@ -20,11 +21,13 @@ function setup(t) {
   const mic = createVoiceInput(Recognition, {
     pauseSeconds: 4,
     onTranscript() {},
+    onInterrupt: () => interruptions.push(true),
     onAnswer: text => answers.push(text),
     onUnavailable: message => errors.push(message),
   });
+  mic.playback(prompt);
   mic.listen();
-  return { mic, sessions, answers, errors, tick: ms => t.mock.timers.tick(ms) };
+  return { mic, sessions, answers, errors, interruptions, tick: ms => t.mock.timers.tick(ms) };
 }
 
 test('combines revised words and waits for the candidate to finish', t => {
@@ -137,4 +140,54 @@ test('uses browser speech when neural audio cannot load and ignores late cancell
   cancel();
   speech.onend();
   assert.deepEqual(results, []);
+});
+
+test('spoken barge-in stops audio once, strips echo and keeps the opening words', t => {
+  const { mic, sessions, interruptions, answers, tick } = setup(t, 'How would you handle retries?');
+  const rec = sessions[0];
+  rec.say(['how would you', false]);
+  assert.equal(interruptions.length, 0);
+  rec.say(['how would you'], ['I would', false]);
+  assert.equal(interruptions.length, 1);
+  mic.playback('');
+  mic.listen();
+  rec.say(['how would you'], ['I would use a unique key']);
+  tick(2400);
+  assert.deepEqual(answers, ['I would use a unique key']);
+  assert.equal(sessions.length, 1);
+  assert.equal(interruptions.length, 1);
+});
+
+test('delayed echo after natural completion is ignored and the next answer is captured', t => {
+  const { mic, sessions, interruptions, answers, tick } = setup(t, 'How would you handle retries?');
+  mic.playback('');
+  sessions[0].say(['handle retries']);
+  tick(4000);
+  assert.deepEqual(answers, []);
+  sessions[0].say(['handle retries'], ['I prefer backoff']);
+  tick(2200);
+  assert.deepEqual(answers, ['I prefer backoff']);
+  assert.deepEqual(interruptions, []);
+});
+
+test('automatically recovers from stalled recognition and transient errors', t => {
+  const { sessions, answers, tick } = setup(t);
+  tick(18000);
+  tick(250);
+  sessions[1].onerror({ error: 'network' });
+  tick(400);
+  sessions[2].say(['I can continue now']);
+  tick(2100);
+  assert.deepEqual(answers, ['I can continue now']);
+});
+
+test('saying wait interrupts immediately without submitting an answer', t => {
+  const { sessions, answers, interruptions, tick } = setup(t, 'What would you change?');
+  sessions[0].say(['Wait', false]);
+  assert.equal(interruptions.length, 1);
+  tick(6000);
+  assert.deepEqual(answers, []);
+  sessions[0].say(['Wait'], ['could you repeat that?']);
+  tick(2100);
+  assert.deepEqual(answers, ['Wait could you repeat that?']);
 });

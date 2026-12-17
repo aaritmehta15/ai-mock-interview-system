@@ -315,7 +315,7 @@ async def evaluate_session(session_id: str, force_reevaluate: bool = False) -> E
             candidate_turns = [
                 t for t in turns
                 if t.speaker == TurnSpeaker.CANDIDATE and t.question_index == q_num
-                and t.turn_type != "clarification"
+                and t.turn_type not in {"clarification", "repeat"}
             ]
             combined_candidate_text = " ".join(t.text for t in candidate_turns)
             combined_candidate_code = "\n".join(t.code_snippet for t in candidate_turns if t.code_snippet)

@@ -245,10 +245,10 @@ async def process_turn(
     if not text and turn_type == "clarification":
         text = "Could you clarify the constraints?"
     norm = re.sub(r"[^\w\s]", "", text.lower()).strip()
-    norm = re.sub(r"^(?:(?:um+|uh+|okay|sorry|hey|well)\s+)+", "", norm)
+    norm = re.sub(r"^(?:(?:um+|uh+|okay|sorry|hey|well|wait|hold on)\s+)+", "", norm)
     code = (code_snippet or "").strip() or None
     if not code and (not norm or norm in _TRIVIAL_FILLERS or norm in {
-        "hi", "hello", "hey", "let me think", "give me a moment", "one second",
+        "hi", "hello", "hey", "wait", "stop", "hold on", "pause", "let me think", "give me a moment", "one second",
     }):
         return result("Take your time. I'm listening.", "listening")
 
@@ -261,14 +261,22 @@ async def process_turn(
         r"(?:give me|get|have) a hint|what do you mean|what are the constraints|"
         r"can i assume|should i assume|could you explain|what constraints|i need a hint)\b", norm
     )
-    skip = re.fullmatch(
-        r"(?:(?:can we|lets|please) )?(?:skip(?: this| this question| it)?|"
-        r"move on|(?:go to )?(?:the )?next question)(?: please)?", norm
+    skip = re.search(
+        r"\b(?:skip(?: this| this question| it| this one)?|move on(?: to (?:the )?next question)?|"
+        r"(?:go to )?(?:the )?next question|pass on this one|thats all i (?:have|know)|"
+        r"i (?:dont know|do not know|have no idea)(?: the answer)?|im not sure)"
+        r"(?: please)?$", norm
     )
+    exchanges = [t for t in history if t.question_index == index and t.speaker == TurnSpeaker.CANDIDATE
+                 and t.turn_type != "repeat"]
+    # Two exchanges are enough even if a candidate keeps needing hints.
+    # An explicit replay is always available and never consumes an answer.
+    if index and clarify and not repeat and len(exchanges) >= 2:
+        skip = True
     request = bool(repeat or clarify)
     candidate = ledger_service.record_turn(
         session_id=session_id, speaker=TurnSpeaker.CANDIDATE, text=text,
-        question_index=index, turn_type="clarification" if request else "answer",
+        question_index=index, turn_type="repeat" if repeat else "clarification" if request else "answer",
         code_snippet=code, wpm=wpm, filler_count=filler_count,
     )
     history.append(candidate)
@@ -281,7 +289,7 @@ async def process_turn(
         stage = "clarification"
         reply = next((t.text for t in reversed(history) if t.speaker == TurnSpeaker.INTERVIEWER
                       and t.turn_type != "clarification"), "Could you tell me a little about yourself?")
-    elif clarify:
+    elif clarify and not skip:
         stage = "clarification"
         reply = await speak(
             f"The current question is {current} Address the requested clarification in one or two "
@@ -290,7 +298,13 @@ async def process_turn(
         )
     else:
         already_probed = any(t.turn_type == "follow_up" and t.question_index == index for t in history)
-        can_probe = index > 0 and not already_probed
+        # Probe only a bare proposal. A reason, trade-off, example or code is
+        # enough to move forward, even when incomplete or technically incorrect.
+        partial = code or len(norm.split()) >= 12 or re.search(
+            r"\b(because|since|so|but|faster|slower|cheaper|avoids?|reduces?|prevents?|"
+            r"instead of|for example|to (?:avoid|reduce|prevent|improve|handle))\b", norm
+        )
+        can_probe = index > 0 and not exchanges and not partial and not already_probed
         instruction = (
             "Acknowledge one specific detail from their latest response or code in at most "
             "12 words. Make a statement. The next question is handled separately. "
@@ -309,8 +323,8 @@ async def process_turn(
                 or ("Could you walk me through your reasoning with a concrete example?"
                     if not code and len(text.split()) < 9 else "")
             )
-        if skip or (already_probed and index == len(questions)):
-            reaction = "Sure."
+        if skip or (not can_probe and index == len(questions)):
+            reaction = "Let's move on."
         else:
             reaction = await speak(instruction, fallback)
         if can_probe and reaction.endswith("?"):
@@ -324,7 +338,9 @@ async def process_turn(
             stage = "intro_ack" if index == 0 else "question"
             index += 1
             current = question_text(index)
-            if "?" in reaction or len(reaction.split()) > 14:
+            if "?" in reaction or len(reaction.split()) > 14 or re.search(
+                r"\b(?:explain|elaborate|walk me through|tell me more|try again)\b", reaction, re.I
+            ):
                 reaction = "Thanks for the introduction." if index == 1 else ""
             reply = f"{reaction} {current}".strip()
 

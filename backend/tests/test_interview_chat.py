@@ -105,6 +105,28 @@ class TestInterviewChatAPI(unittest.TestCase):
         self.assertTrue(self.turn("One more thing")["is_finished"])
         self.assertEqual(len(ledger_service.get_session_turns(self.session_id)), count)
 
+    def test_partial_answers_and_requests_to_move_on(self):
+        self.client.post("/api/interview/start", json={"session_id": self.session_id})
+        self.turn("I work on payments.")
+        with patch("backend.services.chat_service._spoken_reply", return_value="Why?"):
+            for index, answer in enumerate([
+                "Arrays because indexing is faster.",
+                "I would use Kafka to avoid blocking.",
+                "Honestly I don't know the answer.",
+                "Can we please move on to the next question?",
+            ], start=2):
+                response = self.turn(answer)
+                self.assertEqual(response["question_index"], index)
+                self.assertNotIn("Why?", response["interviewer_text"])
+            self.assertEqual(self.turn("Could you clarify?")["stage"], "clarification")
+            self.assertEqual(self.turn("Maybe queues")["question_index"], 6)
+
+    def test_repeated_hints_cannot_stall_the_interview(self):
+        self.client.post("/api/interview/start", json={"session_id": self.session_id})
+        self.turn("I work on payments.")
+        for expected in [1, 1, 2]:
+            self.assertEqual(self.turn("Give me a hint")["question_index"], expected)
+
     def test_model_probe_is_limited_to_one_per_question(self):
         self.client.post("/api/interview/start", json={"session_id": self.session_id})
         self.turn("I work on payments.")
@@ -133,8 +155,8 @@ class TestInterviewChatAPI(unittest.TestCase):
             "session_id": self.session_id, "blueprint_session_id": intake,
         })
         self.assertEqual(self.turn("I am a student.")["current_question_text"], bp.questions[0].text)
+        self.assertEqual(self.turn("I used JUnit.")["stage"], "follow_up")
         self.turn("Can you clarify the requirements?")
-        self.turn("I used JUnit.")
         self.turn("I added tests for blank searches and misspelled names.")
         with patch("backend.services.evaluation_service.evaluate_question_assertions",
                    new_callable=AsyncMock, return_value=[]) as evaluate, patch(

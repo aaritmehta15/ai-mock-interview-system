@@ -89,7 +89,7 @@ function LiveKitRoomWrapper({
   const submitAnswer = useRef<(text: string) => void>(() => {});
   const input = useRef<ReturnType<typeof createVoiceInput> | null>(null);
   const canAnswer = !isThinking && !isAgentSpeaking && !isConcluded;
-  const listening = canAnswer && !micMuted && !showManualInput && !editingCode;
+  const listening = !isThinking && !isConcluded && !micMuted && !showManualInput && !editingCode;
   const isCandidateSpeaking = listening && Boolean(livePreviewText);
 
   useEffect(() => {
@@ -110,6 +110,7 @@ function LiveKitRoomWrapper({
         }
         setVerbalFillerCount(text.match(VERBAL_FILLER_REGEX)?.length ?? 0);
       },
+      onInterrupt: () => setPlaying(null),
       onAnswer: text => submitAnswer.current(text),
       onUnavailable(message) {
         setMicMuted(true);
@@ -126,11 +127,13 @@ function LiveKitRoomWrapper({
   }, [persona.pause_tolerance]);
 
   useEffect(() => {
-    if (!listening) return;
     const mic = input.current;
-    mic?.listen();
-    return () => mic?.stop();
-  }, [listening, persona.pause_tolerance]);
+    if (!mic) return;
+    // Keep the same recognizer across the handoff so the first words survive.
+    if (playing || !listening) mic.stop();
+    mic.playback(playing?.text ?? '');
+    if (listening) mic.listen();
+  }, [listening, playing, persona.pause_tolerance]);
 
   useEffect(() => {
     if (!playing) return;
@@ -483,7 +486,7 @@ function LiveKitRoomWrapper({
               : isThinking
               ? (statusMessage || `⚡ ${persona?.name?.toUpperCase() || 'AI INTERVIEWER'} IS EVALUATING...`)
               : isAgentSpeaking
-              ? `🎙️ ${persona?.name?.toUpperCase() || 'AI INTERVIEWER'} IS SPEAKING · SPACE TO INTERRUPT`
+              ? `🎙️ ${persona?.name?.toUpperCase() || 'AI INTERVIEWER'} IS SPEAKING · ${listening ? "SPEAK" : "SPACE"} TO INTERRUPT`
               : showManualInput || editingCode
               ? 'MIC PAUSED WHILE TYPING'
               : isCandidateSpeaking
@@ -593,6 +596,7 @@ function LiveKitRoomWrapper({
               ? `🗣️ Live STT: "${livePreviewText}"`
               : statusMessage
               ? statusMessage
+              : isAgentSpeaking && listening ? 'Start speaking to interrupt. Space works too.'
               : listening ? 'Speak naturally. Pause to send, or press Space when done.'
               : isAgentSpeaking ? 'Press Space to interrupt.' : 'Microphone paused.'}
           </span>
